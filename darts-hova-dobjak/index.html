@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Darts – hová dobjak?</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; padding: 24px 14px; background: #15191d; color: #f3f4f6; }
+  main { max-width: 760px; margin: auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 16px; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
+  input { width:100px; padding:9px 10px; border:1px solid #59616b; border-radius:8px; background:#242a31; color:white; font-size:1rem; }
+  button { padding:8px 12px; border:1px solid #59616b; border-radius:8px; background:#252c33; color:white; cursor:pointer; font-size:.95rem; }
+  button:hover, button.active { background:#435365; border-color:#9aa8b8; }
+  #board-wrap { width:min(100%, 680px); margin: 8px auto 12px; }
+  svg { display:block; width:100%; height:auto; }
+  .legend { display:flex; justify-content:center; flex-wrap:wrap; gap:18px; font-size:.88rem; margin:8px 0 14px; }
+  .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:6px; vertical-align:-1px; }
+  .note { color:#c2c9d1; font-size:.86rem; line-height:1.5; }
+  .error { color:#ff8585; min-height:1.3em; }
+  .field { cursor:default; }
+  .field-label { font-size:8px; font-weight:700; fill:#101418; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  .number-label { font-size:15px; font-weight:800; fill:#fff; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  @media (max-width:480px) { body { padding:16px 8px; } h1 { font-size:1.15rem; } .field-label { font-size:7px; } .number-label { font-size:14px; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Darts – hová dobjak?</h1>
+  <div class="controls">
+    <label for="score">kiinduló pontszám:</label>
+    <input id="score" type="number" min="2" max="501" step="1" value="501">
+    <span id="presets"></span>
+  </div>
+  <div id="board-wrap"><svg id="board" viewBox="0 0 500 500" role="img" aria-label="Színezett darts-tábla kiszállási adatokkal"></svg></div>
+  <div class="legend">
+    <span><i class="dot" style="background:#23a046"></i>jó</span>
+    <span><i class="dot" style="background:#dcbe37"></i>közepes</span>
+    <span><i class="dot" style="background:#d7413c"></i>rossz</span>
+  </div>
+  <p class="note">A kiinduló pontszám szabadon megadható 2 és 501 között. Kattintson egy mezőre a dobás végrehajtásához: a pontszám automatikusan csökken, a tábla pedig újraszámolódik. A mezőkben a legkevesebb nyíllal elérhető teljes kiszállási nyílszám szerepel. <!-- Pontozás: tripla = 3, dupla = 2, szimpla = 1; dupla bull = 2, bull = 1. A legkevesebb nyíllal elérhető kiszállást választja, azon belül a legalacsonyabb nehézségi pontútvonalat. --> Az utolsó dobás persze mindig dupla. A chatGPT segtségével készült az oldal. &copy; Sass Bálint, 2026.</p>
+  <p class="error" id="error" aria-live="polite"></p>
+</main>
+<script>
+(() => {
+  "use strict";
+  const NS = "http://www.w3.org/2000/svg";
+  const order = [20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+  const shots = [];
+  for (let n=1; n<=20; n++) {
+    shots.push({v:n,k:"S",p:1},{v:2*n,k:"D",p:2},{v:3*n,k:"T",p:3});
+  }
+  shots.push({v:25,k:"25",p:1},{v:50,k:"B",p:2});
+
+  const scoreInput = document.getElementById("score");
+  const board = document.getElementById("board");
+  const error = document.getElementById("error");
+  const presets = document.getElementById("presets");
+
+  for (const n of ["501","220","170","100","40","2"]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = n;
+    b.addEventListener("click", () => { scoreInput.value=n; render(); });
+    presets.appendChild(b);
+  }
+
+  function solveTable() {
+    const dp = Array(502).fill(null);
+    dp[0] = {d:0,p:0};
+    for (let r=2; r<=501; r++) {
+      let best = null;
+      for (const x of shots) {
+        if (x.v > r) continue;
+        const rem = r-x.v;
+        let candidate = null;
+        if (rem === 0) {
+          if (x.k !== "D" && x.k !== "B") continue;
+          candidate = {d:1,p:x.p};
+        } else {
+          if (rem === 1 || !dp[rem]) continue;
+          candidate = {d:dp[rem].d+1,p:dp[rem].p+x.p};
+        }
+        if (!best || candidate.d < best.d ||
+            (candidate.d === best.d && candidate.p < best.p)) best = candidate;
+      }
+      dp[r] = best;
+    }
+    return dp;
+  }
+  const dp = solveTable();
+
+  function resultFor(x, score) {
+    const rem = score-x.v;
+    if (rem < 0 || rem === 1) return null;
+    if (rem === 0) return (x.k==="D" || x.k==="B") ? {d:1,p:x.p} : null;
+    if (!dp[rem]) return null;
+    return {d:dp[rem].d+1,p:dp[rem].p+x.p};
+  }
+
+  function mixColor(t) {
+    const a = t < .5 ? [35,160,70] : [220,185,55];
+    const b = t < .5 ? [220,185,55] : [215,65,60];
+    const q = t < .5 ? t*2 : (t-.5)*2;
+    return `rgb(${a.map((v,i)=>Math.round(v+(b[i]-v)*q)).join(",")})`;
+  }
+  function polar(r,deg) {
+    const a=deg*Math.PI/180;
+    return [250+r*Math.sin(a),250-r*Math.cos(a)];
+  }
+  function wedge(r1,r2,a1,a2) {
+    const p1=polar(r2,a1), p2=polar(r2,a2), p3=polar(r1,a2), p4=polar(r1,a1);
+    return `M ${p1[0]} ${p1[1]} A ${r2} ${r2} 0 0 1 ${p2[0]} ${p2[1]} L ${p3[0]} ${p3[1]} A ${r1} ${r1} 0 0 0 ${p4[0]} ${p4[1]} Z`;
+  }
+  function el(name, attrs={}, text=null) {
+    const node=document.createElementNS(NS,name);
+    for (const [k,v] of Object.entries(attrs)) node.setAttribute(k,v);
+    if (text !== null) node.textContent=text;
+    board.appendChild(node);
+    return node;
+  }
+  function render() {
+    const score=Number(scoreInput.value);
+    board.replaceChildren();
+    if (!Number.isInteger(score) || score<2 || score>501) {
+      error.textContent="Adj meg 2 és 501 közötti egész pontszámot.";
+      return;
+    }
+    error.textContent="";
+    const outcomes=shots.map(x=>({...x,c:resultFor(x,score)}));
+    const feasible=outcomes.filter(x=>x.c);
+    //const min=feasible.length ? Math.min(...feasible.map(x=>x.c.p)) : 0;
+    //const max=feasible.length ? Math.max(...feasible.map(x=>x.c.p)) : 0;
+    const min=feasible.length ? Math.min(...feasible.map(x=>x.c.d)) : 0;
+    const max=feasible.length ? Math.max(...feasible.map(x=>x.c.d)) : 0;
+    function color(x) {
+      //if (!x || !x.c) return "#c83e3e";
+      if (!x || !x.c) return "#242a31";
+      //const t=max===min ? .5 : (x.c.p-min)/(max-min);
+      const t=max===min ? .5 : (x.c.d-min)/(max-min);
+      return mixColor(t);
+    }
+    function find(k,v) { return outcomes.find(x=>x.k===k && x.v===v); }
+    function label(x) {
+        //return x && x.c ? `${x.c.d}/${x.c.p}` : "×";
+        return x && x.c ? `${x.c.d}` : "×";
+    }
+
+    function playThrow(x) {
+      const remaining = score - x.v;
+      if (remaining < 0 || remaining === 1 ||
+          (remaining === 0 && x.k !== "D" && x.k !== "B")) {
+        error.textContent = "Bust: ez a dobás nem érvényes kiszállás. A pontszám nem változott.";
+        return;
+      }
+      if (remaining === 0) {
+        error.textContent = "Kiszállás! A játék véget ért.";
+        scoreInput.value = "0";
+        board.replaceChildren();
+        el("circle",{cx:250,cy:250,r:248,fill:"#222"});
+        const msg = el("text",{x:250,y:240,fill:"#fff","font-size":25,"font-weight":800,"text-anchor":"middle"},":)");
+        //el("text",{x:250,y:275,fill:"#fff","font-size":15,"text-anchor":"middle"},`${score} − ${x.v} = 0`);
+        return;
+      }
+      scoreInput.value = String(remaining);
+      render();
+    }
+
+    function makeClickable(node, shot) {
+      node.style.cursor = "pointer";
+      node.setAttribute("role","button");
+      node.setAttribute("tabindex","0");
+      node.setAttribute("aria-label",`${shot.k} ${shot.v}, dobás után ${score-shot.v} pont`);
+      node.addEventListener("click",()=>playThrow(shot));
+      node.addEventListener("keydown",event=>{
+        if (event.key==="Enter" || event.key===" ") {
+          event.preventDefault();
+          playThrow(shot);
+        }
+      });
+      return node;
+    }
+
+    el("circle",{cx:250,cy:250,r:248,fill:"#222"});
+    order.forEach((n,i)=>{
+      const a=i*18;
+      makeClickable(el("path",{d:wedge(195,220,a-9,a+9),fill:color(find("D",2*n)),stroke:"#202020","stroke-width":1.5}),find("D",2*n));
+      makeClickable(el("path",{d:wedge(125,195,a-9,a+9),fill:color(find("S",n)),stroke:"#202020","stroke-width":1.5}),find("S",n));
+      makeClickable(el("path",{d:wedge(100,125,a-9,a+9),fill:color(find("T",3*n)),stroke:"#202020","stroke-width":1.5}),find("T",3*n));
+      makeClickable(el("path",{d:wedge(32,100,a-9,a+9),fill:color(find("S",n)),stroke:"#202020","stroke-width":1.5}),find("S",n));
+
+      for (const f of [
+        {r:207,k:"D",v:2*n,size:8},
+        {r:160,k:"S",v:n,size:7},
+        {r:112,k:"T",v:3*n,size:8},
+        {r:66,k:"S",v:n,size:7}
+      ]) {
+        const [x,y]=polar(f.r,a);
+        makeClickable(el("text",{x,y,class:"field-label","font-size":f.size},label(find(f.k,f.v))),find(f.k,f.v));
+      }
+      const [nx,ny]=polar(237,a);
+      el("text",{x:nx,y:ny,class:"number-label"},String(n));
+    });
+    makeClickable(el("circle",{cx:250,cy:250,r:32,fill:color(find("25",25)),stroke:"#202020","stroke-width":1.5}),find("25",25));
+    makeClickable(el("circle",{cx:250,cy:250,r:20,fill:color(find("B",50)),stroke:"#202020","stroke-width":1.5}),find("B",50));
+    makeClickable(el("text",{x:250,y:237,class:"field-label"} ,label(find("25",25))),find("25",25));
+    makeClickable(el("text",{x:250,y:257,class:"field-label"},label(find("B",50))),find("B",50));
+  }
+  scoreInput.addEventListener("input",render);
+  render();
+})();
+</script>
+</body>
+</html>
