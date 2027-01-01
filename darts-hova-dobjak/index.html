@@ -20,7 +20,7 @@
   .note { color:#c2c9d1; font-size:.86rem; line-height:1.5; }
   .error { color:#ff8585; min-height:1.3em; }
   .field { cursor:default; }
-  .field-label { font-size:8px; font-weight:700; fill:#101418; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  .field-label { font-size:12px; font-weight:700; fill:#101418; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   .number-label { font-size:15px; font-weight:800; fill:#fff; text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
   @media (max-width:480px) { body { padding:16px 8px; } h1 { font-size:1.15rem; } .field-label { font-size:7px; } .number-label { font-size:14px; } }
 </style>
@@ -39,7 +39,7 @@
     <span><i class="dot" style="background:#dcbe37"></i>közepes</span>
     <span><i class="dot" style="background:#d7413c"></i>rossz</span>
   </div>
-  <p class="note">A kiinduló pontszám szabadon megadható 2 és 501 között. Kattintson egy mezőre a dobás végrehajtásához: a pontszám automatikusan csökken, a tábla pedig újraszámolódik. A mezőkben a legkevesebb nyíllal elérhető teljes kiszállási nyílszám szerepel. <!-- Pontozás: tripla = 3, dupla = 2, szimpla = 1; dupla bull = 2, bull = 1. A legkevesebb nyíllal elérhető kiszállást választja, azon belül a legalacsonyabb nehézségi pontútvonalat. --> Az utolsó dobás persze mindig dupla. A chatGPT segtségével készült az oldal. &copy; Sass Bálint, 2026.</p>
+  <p class="note">A kiinduló pontszám szabadon megadható 2 és 501 között. Kattintson egy mezőre a dobás végrehajtásához: a pontszám automatikusan csökken, a tábla pedig újraszámolódik. A mezőkben a legkevesebb nyíllal elérhető teljes kiszállási nyílszám szerepel. <!-- Pontozás: tripla = 3, dupla = 2, szimpla = 1; dupla bull = 2, bull = 1. A legkevesebb nyíllal elérhető kiszállást választja, azon belül a legalacsonyabb nehézségi pontútvonalat. --> Az utolsó dobás persze mindig dupla. A chatGPT segtségével készült az oldal. &copy; Sass Bálint, 2026. <a href="darts-hova-dobjak.png"><img style="height: 1em" src="darts-hova-dobjak.png"/></a></p>
   <p class="error" id="error" aria-live="polite"></p>
 </main>
 <script>
@@ -151,11 +151,11 @@
       const remaining = score - x.v;
       if (remaining < 0 || remaining === 1 ||
           (remaining === 0 && x.k !== "D" && x.k !== "B")) {
-        error.textContent = "Bust: ez a dobás nem érvényes kiszállás. A pontszám nem változott.";
+        error.textContent = "Besokallás. A pontszám nem változott.";
         return;
       }
       if (remaining === 0) {
-        error.textContent = "Kiszállás! A játék véget ért.";
+        error.textContent = "Kiszállás! A játék véget ért. 😀";
         scoreInput.value = "0";
         board.replaceChildren();
         el("circle",{cx:250,cy:250,r:248,fill:"#222"});
